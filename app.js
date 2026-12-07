@@ -26,14 +26,43 @@ const frameGrid = document.getElementById("frame-grid");
 
 const previewContext = previewCanvas.getContext("2d");
 const printContext = printCanvas.getContext("2d");
-
 const photos = [];
 let nextPhotoId = 1;
+let nextSelectionOrder = 1;
+let renderVersion = 0;
 
+// Photo windows are measured in the 600 x 1800 output coordinate system.
+// Keep a separate calibration for each original PNG so the positions can be
+// tuned independently without changing the source artwork. These positions
+// follow the four-window strip layout used by the existing studio controls.
 const frames = [
-  { id: "frame-4", name: "Frame 4", path: "frames/photo strips design - 4.png" },
-  { id: "frame-11", name: "Frame 11", path: "frames/photo strips design - 11.png" },
-  { id: "frame-12", name: "Frame 12", path: "frames/photo strips design - 12.png" }
+  {
+    id: "frame-4", name: "Frame 4", path: "frames/photo strips design - 4.png",
+    slots: [
+      { x: 42, y: 192, width: 516, height: 344 },
+      { x: 42, y: 556, width: 516, height: 344 },
+      { x: 42, y: 920, width: 516, height: 344 },
+      { x: 42, y: 1284, width: 516, height: 344 }
+    ]
+  },
+  {
+    id: "frame-11", name: "Frame 11", path: "frames/photo strips design - 11.png",
+    slots: [
+      { x: 42, y: 192, width: 516, height: 344 },
+      { x: 42, y: 556, width: 516, height: 344 },
+      { x: 42, y: 920, width: 516, height: 344 },
+      { x: 42, y: 1284, width: 516, height: 344 }
+    ]
+  },
+  {
+    id: "frame-12", name: "Frame 12", path: "frames/photo strips design - 12.png",
+    slots: [
+      { x: 42, y: 192, width: 516, height: 344 },
+      { x: 42, y: 556, width: 516, height: 344 },
+      { x: 42, y: 920, width: 516, height: 344 },
+      { x: 42, y: 1284, width: 516, height: 344 }
+    ]
+  }
 ];
 let selectedFrameId = frames[0].id;
 const frameImages = new Map();
@@ -47,6 +76,10 @@ function loadFrame(frame) {
     image.onerror = () => reject(new Error(`Could not load ${frame.path}`));
     image.src = frame.path;
   });
+}
+
+function selectedFrame() {
+  return frames.find((frame) => frame.id === selectedFrameId) || frames[0];
 }
 
 function renderFrameOptions() {
@@ -65,8 +98,7 @@ function renderFrameOptions() {
     button.addEventListener("click", () => {
       selectedFrameId = frame.id;
       renderFrameOptions();
-      if (selectedPhotos().length === 4) drawStrip();
-      else clearStrip();
+      updateSelectionState();
     });
     frameGrid.append(button);
   });
@@ -97,6 +129,13 @@ photoInput.addEventListener("change", async (event) => {
     try { await addImageFile(file); }
     catch (error) { console.error("Could not load an image:", error); setStatus(`Could not load “${file.name}”. Try another image.`); }
   }
+  // Put newly imported photos into the next available numbered positions.
+  for (const photo of photos) {
+    if (!photo.selected && selectedPhotos().length < 4) {
+      photo.selected = true;
+      photo.selectionOrder = nextSelectionOrder++;
+    }
+  }
   renderGallery();
   updateSelectionState();
 });
@@ -110,7 +149,7 @@ async function addImageFile(file) {
     if (typeof image.decode === "function") await image.decode();
     else await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; });
   } catch (error) { URL.revokeObjectURL(url); throw error; }
-  photos.push({ id: nextPhotoId++, name: file.name, url, image, selected: false });
+  photos.push({ id: nextPhotoId++, name: file.name, url, image, selected: false, selectionOrder: 0 });
 }
 
 function renderGallery() {
@@ -132,6 +171,7 @@ function renderGallery() {
     selectButton.addEventListener("click", () => {
       if (!photo.selected && selectedPhotos().length >= 4) { setStatus("Your strip is full. Deselect a photo before choosing another."); return; }
       photo.selected = !photo.selected;
+      photo.selectionOrder = photo.selected ? nextSelectionOrder++ : 0;
       renderGallery();
       updateSelectionState();
     });
@@ -161,7 +201,9 @@ function renderGallery() {
   }
 }
 
-function selectedPhotos() { return photos.filter((photo) => photo.selected); }
+function selectedPhotos() {
+  return photos.filter((photo) => photo.selected).sort((a, b) => a.selectionOrder - b.selectionOrder);
+}
 
 function updateSelectionState() {
   const selected = selectedPhotos();
@@ -173,7 +215,7 @@ function updateSelectionState() {
   if (ready) { setStatus("Lovely — your four-photo strip is ready."); drawStrip(); }
   else {
     clearStrip();
-    if (selected.length > 0) setStatus(`Select ${4 - selected.length} more photo${4 - selected.length === 1 ? "" : "s"}.`);
+    if (selected.length > 0) setStatus(`Select ${4 - selected.length} more photo${selected.length === 3 ? "" : "s"}.`);
     else if (photos.length === 0) setStatus("");
   }
 }
@@ -181,6 +223,7 @@ function updateSelectionState() {
 function setStatus(message) { statusMessage.textContent = message; }
 
 async function clearStrip() {
+  const version = ++renderVersion;
   for (const context of [previewContext, printContext]) {
     context.clearRect(0, 0, STRIP_WIDTH, STRIP_HEIGHT);
     context.fillStyle = backgroundInput.value;
@@ -188,9 +231,11 @@ async function clearStrip() {
   }
   await drawSelectedFrame(previewContext);
   await drawSelectedFrame(printContext);
+  if (version !== renderVersion) return;
 }
 
 async function drawStrip() {
+  const version = ++renderVersion;
   const settings = {
     background: backgroundInput.value,
     border: borderColorInput.value,
@@ -198,56 +243,56 @@ async function drawStrip() {
     businessName: businessNameInput.value.trim() || "The Velvet Frame",
     date: new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }).format(new Date())
   };
-  for (const context of [previewContext, printContext]) await renderPhotostrip(context, selectedPhotos(), settings);
+  const selected = selectedPhotos();
+  const frame = selectedFrame();
+  try {
+    const frameImage = await loadFrame(frame);
+    if (version !== renderVersion) return;
+    for (const context of [previewContext, printContext]) {
+      renderPhotostrip(context, selected, frame, frameImage, settings);
+    }
+  } catch (error) {
+    console.error(error);
+    setStatus("The selected frame could not be loaded. Please try another frame.");
+  }
 }
 
-async function renderPhotostrip(context, selected, settings) {
-  const width = STRIP_WIDTH;
-  const height = STRIP_HEIGHT;
-  const sidePadding = 42;
-  const headerHeight = 150;
-  const footerHeight = 130;
-  const photoGap = 20;
-  const photoWidth = width - sidePadding * 2;
-  const photoHeight = (height - sidePadding * 2 - headerHeight - footerHeight - photoGap * 3) / 4;
-  context.clearRect(0, 0, width, height);
+function renderPhotostrip(context, selected, frame, frameImage, settings) {
+  context.clearRect(0, 0, STRIP_WIDTH, STRIP_HEIGHT);
   context.fillStyle = settings.background;
-  context.fillRect(0, 0, width, height);
+  context.fillRect(0, 0, STRIP_WIDTH, STRIP_HEIGHT);
 
-  const centerX = width / 2;
-  const logoY = 48;
-  drawStar(context, centerX, logoY, 12, 5, 8, settings.border);
-  context.fillStyle = "#392b22";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.font = "600 21px Georgia, serif";
-  context.fillText(settings.businessName, centerX, 102, width - 80);
-
-  selected.forEach((photo, index) => {
-    const x = sidePadding;
-    const y = sidePadding + headerHeight + index * (photoHeight + photoGap);
-    const border = settings.borderWidth;
+  // Paint into each calibrated photo window. The clip prevents any image from
+  // spilling into neighboring slots, and cover-cropping preserves proportions.
+  selected.slice(0, 4).forEach((photo, index) => {
+    const slot = frame.slots[index];
+    const border = Math.min(settings.borderWidth, slot.width / 4, slot.height / 4);
+    context.save();
+    context.beginPath();
+    context.rect(slot.x, slot.y, slot.width, slot.height);
+    context.clip();
     context.fillStyle = settings.border;
-    context.fillRect(x, y, photoWidth, photoHeight);
-    drawImageCropped(context, photo.image, x + border, y + border, photoWidth - border * 2, photoHeight - border * 2);
+    context.fillRect(slot.x, slot.y, slot.width, slot.height);
+    drawImageCropped(context, photo.image,
+      slot.x + border, slot.y + border,
+      slot.width - border * 2, slot.height - border * 2);
+    context.restore();
   });
 
-  await drawSelectedFrame(context);
-
-  context.fillStyle = "#5b4b3e";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.font = "12px Arial, sans-serif";
-  context.fillText(settings.date, centerX, height - 57);
-  drawStar(context, centerX, height - 28, 6, 4, 8, "#a64e35");
+  // The original PNG is the topmost artwork layer, preserving its decorations,
+  // labels, and branding in both preview and exported/printed output.
+  context.drawImage(frameImage, 0, 0, STRIP_WIDTH, STRIP_HEIGHT);
 }
 
-async function drawSelectedFrame(context) {
-  const frame = frames.find((item) => item.id === selectedFrameId) || frames[0];
-  try {
-    const image = await loadFrame(frame);
-    context.drawImage(image, 0, 0, STRIP_WIDTH, STRIP_HEIGHT);
-  } catch (error) { console.error(error); }
+function drawSelectedFrame(context) {
+  const frame = selectedFrame();
+  const image = frameImages.get(frame.id);
+  if (image) context.drawImage(image, 0, 0, STRIP_WIDTH, STRIP_HEIGHT);
+  else loadFrame(frame).then((loaded) => {
+    if (selectedFrameId === frame.id && selectedPhotos().length !== 4) {
+      context.drawImage(loaded, 0, 0, STRIP_WIDTH, STRIP_HEIGHT);
+    }
+  }).catch((error) => console.error(error));
 }
 
 function drawImageCropped(context, image, x, y, width, height) {
@@ -261,26 +306,12 @@ function drawImageCropped(context, image, x, y, width, height) {
   context.drawImage(image, cropX, cropY, cropWidth, cropHeight, x, y, width, height);
 }
 
-function drawStar(context, centerX, centerY, outerRadius, innerRadius, points, color) {
-  context.beginPath();
-  for (let point = 0; point < points * 2; point++) {
-    const radius = point % 2 === 0 ? outerRadius : innerRadius;
-    const angle = (Math.PI * point) / points - Math.PI / 2;
-    const x = centerX + Math.cos(angle) * radius;
-    const y = centerY + Math.sin(angle) * radius;
-    if (point === 0) context.moveTo(x, y); else context.lineTo(x, y);
-  }
-  context.closePath();
-  context.fillStyle = color;
-  context.fill();
-}
-
 for (const input of [businessNameInput, backgroundInput, borderColorInput, borderWidthInput]) {
   input.addEventListener("input", () => {
     borderWidthValue.textContent = borderWidthInput.value;
     backgroundColorValue.textContent = backgroundInput.value.toUpperCase();
     borderColorValue.textContent = borderColorInput.value.toUpperCase();
-    if (selectedPhotos().length === 4) drawStrip(); else clearStrip();
+    updateSelectionState();
   });
 }
 
