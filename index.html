@@ -1,5 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5eee2">
+  <title>The Velvet Frame — Photobooth</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+  <style>
+    .frame-selection { margin-top: 5px; }
+    .frame-grid { margin-top: 7px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .frame-card { min-width: 0; padding: 4px; border: 2px solid var(--line); border-radius: 5px; background: #fffdf8; cursor: pointer; }
+    .frame-card.is-selected { border-color: var(--rust); box-shadow: 0 0 0 2px rgba(166,78,53,.16); }
+    .frame-card img { width: 100%; height: 92px; display: block; object-fit: cover; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="The Velvet Frame home">
+      <span class="brand-mark" aria-hidden="true">✳</span>
+      <span class="brand-name">The Velvet Frame</span>
+    </a>
+    <span class="topbar-note">A little moment to keep</span>
+  </header>
+
+  <main>
+    <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+      <div class="welcome-art" aria-hidden="true">
+        <span class="art-spark art-spark-one">✳</span>
+        <span class="art-spark art-spark-two">✦</span>
+        <div class="art-strip">
+          <div class="art-photo art-photo-one"></div>
+          <div class="art-photo art-photo-two"></div>
+          <div class="art-photo art-photo-three"></div>
+        </div>
+      </div>
+      <p class="eyebrow">YOUR VERY OWN PHOTOBOOTH</p>
+      <h1 id="welcome-title">Make a memory.<br><em>Take it with you.</em></h1>
+      <p class="welcome-copy">Choose four favourite photos and turn them into a keepsake strip.</p>
+      <button class="button button-primary start-button" id="start-button" type="button">
+        Start your photostrip <span aria-hidden="true">→</span>
+      </button>
+      <p class="welcome-footnote">Made with love, right here in your browser.</p>
+    </section>
+
+    <section class="booth hidden" id="booth" aria-labelledby="booth-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">THE GOOD PART</p>
+          <h2 id="booth-title">Your photostrip</h2>
+        </div>
+        <button class="text-button" id="home-button" type="button">← Back to start</button>
+      </div>
+
+      <div class="workbench">
+        <section class="panel gallery-panel" aria-labelledby="gallery-title">
+          <div class="panel-heading">
+            <div>
+              <h3 id="gallery-title">Choose your photos</h3>
+              <p class="muted">Pick exactly four for your strip.</p>
+            </div>
+            <span class="selection-count" id="selection-count" aria-live="polite">0 / 4</span>
+          </div>
+
+          <label class="button button-secondary import-button" for="photo-input">
+            <span aria-hidden="true">＋</span> Import photos
+          </label>
+          <input id="photo-input" class="visually-hidden" type="file" accept="image/*" multiple>
+          <p class="helper-text">Choose images from your iPad Photos library.</p>
+
+          <div class="gallery-empty" id="gallery-empty">
+            <span aria-hidden="true">▧</span>
+            <p>Your photos will appear here.</p>
+          </div>
+          <div class="gallery-grid" id="gallery-grid" aria-label="Imported photos"></div>
+          <p class="status-message" id="status-message" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel studio-panel" aria-labelledby="studio-title">
+          <div class="panel-heading">
+            <div>
+              <h3 id="studio-title">Make it yours</h3>
+              <p class="muted">A little finishing touch.</p>
+            </div>
+          </div>
+
+          <div class="studio-content">
+            <div class="preview-wrap">
+              <div class="preview-caption">YOUR 2 × 6 INCH STRIP</div>
+              <canvas id="strip-canvas" width="600" height="1800" aria-label="Photostrip preview"></canvas>
+              <p class="preview-hint" id="preview-hint">Choose four photos to see your strip.</p>
+            </div>
+
+            <div class="settings">
+              <label class="field-label" for="business-name">Business name</label>
+              <input class="text-input" id="business-name" type="text" maxlength="32" value="The Velvet Frame">
+
+              <div class="color-row">
+                <label class="color-field" for="background-color">
+                  <span class="field-label">Strip background</span>
+                  <span class="color-control">
+                    <input id="background-color" type="color" value="#f3e8d5">
+                    <span id="background-color-value">#F3E8D5</span>
+                  </span>
+                </label>
+                <label class="color-field" for="border-color">
+                  <span class="field-label">Photo border</span>
+                  <span class="color-control">
+                    <input id="border-color" type="color" value="#fffaf1">
+                    <span id="border-color-value">#FFFAF1</span>
+                  </span>
+                </label>
+              </div>
+
+              <label class="field-label range-label" for="border-width">
+                <span>Border width</span>
+                <span><output id="border-width-value">8</output> px</span>
+              </label>
+              <input class="range-input" id="border-width" type="range" min="2" max="18" value="8">
+
               <div class="frame-selection">
                 <span class="field-label" id="frame-selection-label">Choose a frame</span>
                 <div class="frame-grid" id="frame-grid" role="radiogroup" aria-labelledby="frame-selection-label"></div>
               </div>
 
+              <div class="action-buttons">
+                <button class="button button-primary" id="print-button" type="button" disabled>Print</button>
+                <button class="button button-secondary" id="download-button" type="button" disabled>Download PNG</button>
+              </div>
+              <p class="print-note">For best results, print at 100% scale on photo paper.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>THE VELVET FRAME</span>
+    <span>Made for moments worth keeping ��</span>
+  </footer>
+
+  <div class="print-stage" aria-hidden="true">
+    <canvas id="print-canvas" width="600" height="1800"></canvas>
+  </div>
+</body>
+</html>
